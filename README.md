@@ -1,6 +1,10 @@
 # Pasar Malam Kembar — Spot the Difference
 
-A browser-based spot-the-difference game set in twin Indonesian night markets. Find all the subtle differences between two nearly identical scenes before time runs out.
+[![make.fun · best-spot-the-difference-game-20261216-0400](https://make.fun/badge/best-spot-the-difference-game-20261216-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
+[![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/ayoobekerja8-sys/best-spot-the-difference-game-20261216-0400/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
+[![reward](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/ayoobekerja8-sys/best-spot-the-difference-game-20261216-0400/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261216-0400)
+
+A browser-based spot-the-difference game set in twin Indonesian night markets. Find all the subtle differences between two nearly identical scenes before time runs out. Built for the make.fun bounty [Best Spot the Difference Game](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400).
 
 ## How to Play
 
