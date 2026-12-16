@@ -1,141 +1,281 @@
-// Drawing only: the world's state and the current screen in, pixels out. The 1280x720 playfield
-// is scaled to fit the window and centred, the margin filled with the backdrop colour. Flat
-// rectangles and circles, canvas text for the HUD and the panels. Text that holds a number is
-// rebuilt only when the number changes, so a frame allocates nothing.
-import { FIELD, FONT, LIVES, PALETTE } from './config.js';
-import { KIND_COIN } from './world.js';
+// Canvas drawing: both panels of the scene, the found markers with their pop-in rings,
+// the hint pulse, particle bursts, crosshair cursor, and the feedback for a wrong click.
+// Everything is painted from the run's state, so a staged screenshot renders exactly like a played one.
 
-export const SCREEN_TITLE = 'title';
-export const SCREEN_PLAY = 'play';
-export const SCREEN_PAUSED = 'paused';
-export const SCREEN_OVER = 'over';
+import { drawScene, SCENE } from './scenes.js';
 
-/** The panel's width; its height grows with its lines: room for the title, the lines and the prompt. */
-const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
-const LIFE_SIZE = 20;
-const LIFE_GAP = 8;
+/** The canvases' backing store is 2x the scene, so the art stays sharp when scaled up. */
+const BACKING = 2;
+const MARK_LIFE = 1000;
+const MISS_LIFE = 700;
+const PARTICLE_LIFE = 1.0;
 
-function cachedLabel(prefix) {
-  let value = -1;
-  let text = '';
-  return function label(next) {
-    if (next !== value) {
-      value = next;
-      text = prefix + next;
-    }
-    return text;
-  };
+function ring(ctx, x, y, radius, width, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
 }
 
-export function createRenderer(canvas) {
-  const context = canvas.getContext('2d');
-  const view = { scale: 1, x: 0, y: 0 };
-  const scoreLabel = cachedLabel('Score ');
-  const levelLabel = cachedLabel('Level ');
-  const finalLabel = cachedLabel('Score ');
-  const bestLabel = cachedLabel('Best ');
+function checkMark(ctx, x, y, size, color, width) {
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.moveTo(x - size, y);
+  ctx.lineTo(x - size * 0.2, y + size * 0.72);
+  ctx.lineTo(x + size, y - size * 0.62);
+  ctx.stroke();
+}
 
-  function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(window.innerWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
-    canvas.width = width;
-    canvas.height = height;
-    view.scale = Math.min(width / FIELD.width, height / FIELD.height);
-    view.x = (width - FIELD.width * view.scale) / 2;
-    view.y = (height - FIELD.height * view.scale) / 2;
+function easeOutBack(t) {
+  const c = 1.70158;
+  const p = t - 1;
+  return 1 + (c + 1) * p * p * p + c * p * p;
+}
+
+/** Draw a found marker: pulsing gold ring + checkmark. */
+function drawMarker(ctx, difference, now, foundAt) {
+  const age = Math.max(0, now - foundAt);
+  const pop = Math.min(1, age / 280);
+  const settle = easeOutBack(pop);
+  const breathe = 1 + Math.sin(age / 350) * 0.04;
+  const radius = Math.max(16, difference.r * 0.9) * (0.55 + 0.45 * settle) * breathe;
+
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+
+  // Dark backing disc for contrast
+  ctx.beginPath();
+  ctx.arc(difference.x, difference.y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(18, 12, 28, 0.38)';
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Outer glow
+  const glow = ctx.createRadialGradient(difference.x, difference.y, radius * 0.5, difference.x, difference.y, radius * 1.6);
+  glow.addColorStop(0, 'rgba(255, 207, 122, 0.0)');
+  glow.addColorStop(0.55, 'rgba(255, 207, 122, 0.38)');
+  glow.addColorStop(1, 'rgba(255, 207, 122, 0.0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(difference.x, difference.y, radius * 1.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dark backing ring
+  ring(ctx, difference.x, difference.y, radius, 7, 'rgba(24, 14, 34, 0.75)');
+  // Gold ring
+  ring(ctx, difference.x, difference.y, radius, 3.5, '#ffd88a');
+  // Outer accent rings
+  ring(ctx, difference.x, difference.y, radius + 7, 1.5, 'rgba(24, 14, 34, 0.48)');
+  ring(ctx, difference.x, difference.y, radius + 6, 1.3, 'rgba(255, 216, 138, 0.75)');
+
+  // Expanding burst on fresh find
+  if (age < MARK_LIFE) {
+    const t = age / MARK_LIFE;
+    const burst = radius + 8 + t * 40;
+    ctx.globalAlpha = (1 - t) * 0.8;
+    ring(ctx, difference.x, difference.y, burst, 3.8 * (1 - t) + 0.8, '#fff3cf');
+    ctx.globalAlpha = 1;
   }
 
-  const fonts = new Map();
-  function text(value, x, y, size, color, align) {
-    if (!fonts.has(size)) fonts.set(size, `${size}px ${FONT}`);
-    context.font = fonts.get(size);
-    context.fillStyle = color;
-    context.textAlign = align;
-    context.fillText(value, x, y);
+  // Checkmark
+  checkMark(ctx, difference.x, difference.y, 8.5, '#fff8e8', 3.5);
+  ctx.restore();
+}
+
+/** Draw the hint pulse: a soft glowing rounded rectangle region around the difference. */
+function drawHintPulse(ctx, difference, now, until) {
+  const left = until - now;
+  if (left <= 0) return;
+  const fade = Math.min(1, left / 300);
+  const phase = (now % 1000) / 1000;
+  const pad = 18;
+  const w = (difference.r + pad) * 2;
+  const h = (difference.r + pad) * 2;
+  const x = difference.x - w / 2;
+  const y = difference.y - h / 2;
+  const r = 14;
+
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    const t = (phase + i / 3) % 1;
+    const expand = 1 + t * 0.35;
+    const alpha = (1 - t) * 0.55 * fade;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#8ef0d0';
+    ctx.lineWidth = 3 - t * 1.5;
+    rr(ctx, x - (w * (expand - 1)) / 2, y - (h * (expand - 1)) / 2, w * expand, h * expand, r * expand);
+    ctx.stroke();
+  }
+  // Dashed inner ring
+  ctx.globalAlpha = 0.5 * fade;
+  ctx.setLineDash([8, 10]);
+  ctx.strokeStyle = 'rgba(142, 240, 208, 0.9)';
+  ctx.lineWidth = 2;
+  rr(ctx, x, y, w, h, r);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+/** Draw the miss flash: red screen flash + red X at miss point. */
+function drawMissFlash(ctx, miss, now) {
+  const age = now - miss.at;
+  if (age < 0 || age > MISS_LIFE) return;
+  const t = age / MISS_LIFE;
+  ctx.save();
+  // Screen flash
+  ctx.globalAlpha = (1 - t) * 0.5;
+  ctx.fillStyle = '#ff5a5a';
+  ctx.fillRect(0, 0, SCENE.width, SCENE.height);
+  ctx.globalAlpha = 1 - t;
+  // Red X
+  const s = 16;
+  ctx.strokeStyle = '#ffe0dc';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(miss.x - s, miss.y - s);
+  ctx.lineTo(miss.x + s, miss.y + s);
+  ctx.moveTo(miss.x + s, miss.y - s);
+  ctx.lineTo(miss.x - s, miss.y + s);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draw particle bursts. */
+function drawParticles(ctx, particles, now) {
+  for (const p of particles) {
+    const alpha = Math.max(0, Math.min(1, p.life));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * Math.max(0.3, alpha), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/** Draw crosshair cursor for keyboard navigation. */
+function drawCrosshair(ctx, x, y, active) {
+  if (!active) return;
+  const size = 22;
+  const gap = 8;
+  ctx.save();
+  ctx.strokeStyle = '#7af0ff';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(122,240,255,0.8)';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.moveTo(x - size, y);
+  ctx.lineTo(x - gap, y);
+  ctx.moveTo(x + gap, y);
+  ctx.lineTo(x + size, y);
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x, y - gap);
+  ctx.moveTo(x, y + gap);
+  ctx.lineTo(x, y + size);
+  ctx.stroke();
+  // Center dot
+  ctx.fillStyle = '#7af0ff';
+  ctx.beginPath();
+  ctx.arc(x, y, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Screen shake transform. */
+function applyShake(ctx, now, shakeAt) {
+  const shakeAge = now - (shakeAt ?? -1e9);
+  if (shakeAge >= 0 && shakeAge < 350) {
+    const amp = 7 * (1 - shakeAge / 350);
+    ctx.translate(Math.sin(shakeAge / 24) * amp, Math.cos(shakeAge / 19) * amp * 0.6);
+  }
+}
+
+/** Rounded rect path helper. */
+function rr(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+/** Paint one panel (left or right). */
+function paintPanel(ctx, run, now, variants, state) {
+  ctx.setTransform(BACKING, 0, 0, BACKING, 0, 0);
+  ctx.clearRect(0, 0, SCENE.width, SCENE.height);
+
+  applyShake(ctx, now, state.shakeAt);
+
+  drawScene(ctx, run.level.id, variants, now * 0.001);
+
+  // Found markers
+  for (const difference of run.differences) {
+    if (!run.found.has(difference.id)) continue;
+    drawMarker(ctx, difference, now, run.markerAt.get(difference.id) ?? now);
   }
 
-  function drawField(state) {
-    context.fillStyle = PALETTE.sky;
-    context.fillRect(0, 0, FIELD.width, FIELD.height);
-    context.fillStyle = PALETTE.ground;
-    context.fillRect(0, FIELD.groundY, FIELD.width, FIELD.height - FIELD.groundY);
-
-    const items = state.items;
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!item.active) continue;
-      if (item.kind === KIND_COIN) {
-        context.fillStyle = PALETTE.coin;
-        context.beginPath();
-        context.arc(item.x + item.width / 2, item.y + item.height / 2, item.width / 2, 0, Math.PI * 2);
-        context.fill();
-      } else {
-        context.fillStyle = PALETTE.block;
-        context.fillRect(item.x, item.y, item.width, item.height);
-      }
-    }
-
-    const player = state.player;
-    // Blink while invulnerable after a hit: hidden on every other tenth of a second.
-    if (player.invulnerable === 0 || Math.floor(player.invulnerable * 10) % 2 === 1) {
-      context.fillStyle = PALETTE.player;
-      context.fillRect(player.x, player.y, player.width, player.height);
-    }
+  // Hint pulse
+  if (state.hint && run.hintTarget && now < run.hintUntil) {
+    drawHintPulse(ctx, run.hintTarget, now, run.hintUntil);
   }
 
-  function drawHud(state) {
-    context.textBaseline = 'top';
-    text(scoreLabel(state.score), 24, 20, 28, PALETTE.text, 'left');
-    text(levelLabel(state.level), FIELD.width / 2, 20, 28, PALETTE.text, 'center');
-    const firstLife = FIELD.width - 24 - LIVES * (LIFE_SIZE + LIFE_GAP) + LIFE_GAP;
-    text('Lives', firstLife - 12, 20, 28, PALETTE.text, 'right');
-    for (let life = 0; life < LIVES; life += 1) {
-      context.fillStyle = life < state.lives ? PALETTE.player : PALETTE.ground;
-      context.fillRect(firstLife + life * (LIFE_SIZE + LIFE_GAP), 24, LIFE_SIZE, LIFE_SIZE);
-    }
+  // Miss flash
+  if (run.miss) drawMissFlash(ctx, run.miss, now);
+
+  // Particles
+  if (run.particles && run.particles.length > 0) {
+    drawParticles(ctx, run.particles, now);
   }
 
-  function drawPanel(title, lines, prompt) {
-    const height = PANEL.top + lines.length * PANEL.line + PANEL.bottom;
-    const x = (FIELD.width - PANEL.width) / 2;
-    const y = (FIELD.height - height) / 2;
-    context.fillStyle = PALETTE.panel;
-    context.fillRect(x, y, PANEL.width, height);
-    context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 78, 48, PALETTE.text, 'center');
-    for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, PALETTE.muted, 'center');
-    }
-    text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.coin, 'center');
+  // Crosshair
+  if (state.crosshair) {
+    drawCrosshair(ctx, state.crosshair.x, state.crosshair.y, state.crosshair.active);
   }
 
-  const TITLE_LINES = ['Dodge the red blocks. Catch the gold coins.', 'Move with ← → or A D.  Pause with P.', ''];
-  const PAUSED_LINES = ['The blocks will wait for you.'];
-  const OVER_LINES = ['', ''];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
 
-  /** Paint one frame: the field, then the HUD or a panel for the screen the game is on. */
-  function draw(state, screen, best) {
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillStyle = PALETTE.backdrop;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
-    drawField(state);
-    if (screen === SCREEN_TITLE) {
-      TITLE_LINES[2] = bestLabel(best);
-      drawPanel('Block Dodger', TITLE_LINES, 'Press Space or click to start');
-      return;
-    }
-    drawHud(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
-    else if (screen === SCREEN_OVER) {
-      OVER_LINES[0] = finalLabel(state.score);
-      OVER_LINES[1] = bestLabel(best);
-      drawPanel('Game over', OVER_LINES, 'Press Space or click to play again');
-    }
+export function createRenderer(leftCanvas, rightCanvas) {
+  for (const canvas of [leftCanvas, rightCanvas]) {
+    canvas.width = SCENE.width * BACKING;
+    canvas.height = SCENE.height * BACKING;
+  }
+  const leftCtx = leftCanvas.getContext('2d');
+  const rightCtx = rightCanvas.getContext('2d');
+  const allVariants = new Set();
+
+  function draw(run, now, state) {
+    allVariants.clear();
+    for (const difference of run.differences) allVariants.add(difference.id);
+    paintPanel(leftCtx, run, now, new Set(), state);
+    paintPanel(rightCtx, run, now, allVariants, state);
   }
 
-  resize();
-  window.addEventListener('resize', resize);
   return { draw };
+}
+
+/** Paint a level thumbnail into a small canvas for the start screen. */
+export function paintPreview(canvas, levelId) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = SCENE.width;
+  canvas.height = SCENE.height;
+  ctx.clearRect(0, 0, SCENE.width, SCENE.height);
+  drawScene(ctx, levelId, new Set(), 0);
+  // Vignette
+  const shade = ctx.createLinearGradient(0, SCENE.height * 0.55, 0, SCENE.height);
+  shade.addColorStop(0, 'rgba(12,8,22,0)');
+  shade.addColorStop(1, 'rgba(12,8,22,0.45)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, SCENE.width, SCENE.height);
 }

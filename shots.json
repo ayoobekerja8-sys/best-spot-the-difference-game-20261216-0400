@@ -1,5 +1,6 @@
 [
-  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
-  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "3-end.jpg", "query": "?shot=end&seed=1" }
+  { "name": "1-cover.jpg", "query": "?shot=cover", "note": "Level 1 mid-hunt: 5 of 8 found, 3 remaining, timer mid, gold rings visible" },
+  { "name": "2-level2.jpg", "query": "?shot=level2", "note": "Level 2 scene: 4 of 10 found, counter visible" },
+  { "name": "3-hint.jpg", "query": "?shot=hint", "note": "Level 2 with hint region highlight active (soft glowing rounded rectangle)" },
+  { "name": "4-complete.jpg", "query": "?shot=complete", "note": "Level 1 complete screen: all 8 markers, stars, final score" }
 ]
