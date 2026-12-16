@@ -1,7 +1,14 @@
 // Bootstrap: read the URL, build the run, wire the buttons and the keyboard, and own the one frame
-// loop. Staged-screenshot support: ?shot=cover|level2|hint|complete renders that exact state
-// immediately (deterministic, no animation waiting), disables timer countdown in shot mode.
-// Normal play (no query) starts at the start screen.
+// loop. Normal play (no query) starts at the start screen, with level 1 painted behind it.
+//
+// Staged-screenshot (shot) mode — ?shot=<state> renders one exact state immediately, with the
+// timer frozen and window.__shotReady set, so screenshots/ can be captured deterministically:
+//   ?shot=cover     Level 1 mid-play: 5 of 8 found, 85s left — the cover / hero shot.
+//   ?shot=level2    Level 2 mid-play: 4 of 10 found, 110s left — shows the busier level.
+//   ?shot=hint      Level 2 as above, plus the hint pulse held on the next unfound difference.
+//   ?shot=complete  Level 1 cleared: all 8 markers, stars and final score on the win overlay.
+// Any other ?shot value falls through to normal play. Shot staging lives in stageFromQuery()
+// at the bottom of this file; the frame loop skips the timer tick while game.shotMode is set.
 
 import { createInput } from './input.js';
 import { createRenderer } from './render.js';
@@ -154,6 +161,11 @@ function sideName(difference) {
 }
 
 function handleFind(difference) {
+  // Guard against a double click / double tap marking the same difference twice:
+  // input.js already excludes found differences and registerFind() re-checks, but
+  // bail out here too so a second event in the same tick can never double-score
+  // or replay the find sound/HUD update.
+  if (!game.run || !difference || game.run.found.has(difference.id)) return;
   const now = performance.now();
   const found = registerFind(game.run, difference, now);
   if (!found) return;

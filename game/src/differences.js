@@ -1,5 +1,7 @@
 // Difference definitions per level. Each difference has a position + radius in panel coordinates
 // and a short label. The `variant` key is what the altered panel reads to draw differently.
+// A 'moved' difference also carries altX/altY — the altered-panel position — so the hit test
+// (input.js) accepts a click near either the original spot or the moved spot.
 
 export const LEVEL_DIFFERENCES = {
   level1: [
@@ -8,7 +10,7 @@ export const LEVEL_DIFFERENCES = {
     { id: 'awningStripe', x: 128, y: 186, r: 26, kind: 'colour', variant: { color: '#f0b64a' }, label: 'One awning stripe is golden not red' },
     { id: 'bowlMissing', x: 150, y: 236, r: 24, kind: 'missing', label: 'A bowl of noodles is gone' },
     { id: 'priceChanged', x: 43, y: 186, r: 30, kind: 'text', variant: { text: '8' }, label: 'The price board says 8 not 5' },
-    { id: 'catMoved', x: 505, y: 250, r: 32, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
+    { id: 'catMoved', x: 505, y: 250, altX: 180, altY: 200, r: 32, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
     { id: 'balloonMissing', x: 590, y: 170, r: 28, kind: 'missing', label: 'A purple balloon has drifted away' },
     { id: 'arrowFlipped', x: 300, y: 110, r: 36, kind: 'flipped', label: 'The signpost arrow points left' },
   ],
@@ -18,7 +20,7 @@ export const LEVEL_DIFFERENCES = {
     { id: 'awningStripe', x: 128, y: 186, r: 24, kind: 'colour', variant: { color: '#f0b64a' }, label: 'One awning stripe is golden not red' },
     { id: 'bowlMissing', x: 150, y: 236, r: 22, kind: 'missing', label: 'A bowl of noodles is gone' },
     { id: 'priceChanged', x: 43, y: 186, r: 28, kind: 'text', variant: { text: '8' }, label: 'The price board says 8 not 5' },
-    { id: 'catMoved', x: 505, y: 250, r: 30, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
+    { id: 'catMoved', x: 505, y: 250, altX: 180, altY: 200, r: 30, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
     { id: 'balloonMissing', x: 590, y: 170, r: 26, kind: 'missing', label: 'A purple balloon has drifted away' },
     { id: 'arrowFlipped', x: 300, y: 110, r: 34, kind: 'flipped', label: 'The signpost arrow points left' },
     { id: 'jarMissing', x: 452, y: 155, r: 22, kind: 'missing', label: 'A teal jar is missing from the shelf' },
@@ -30,7 +32,7 @@ export const LEVEL_DIFFERENCES = {
     { id: 'awningStripe', x: 128, y: 186, r: 22, kind: 'colour', variant: { color: '#f0b64a' }, label: 'One awning stripe is golden not red' },
     { id: 'bowlMissing', x: 150, y: 236, r: 20, kind: 'missing', label: 'A bowl of noodles is gone' },
     { id: 'priceChanged', x: 43, y: 186, r: 26, kind: 'text', variant: { text: '8' }, label: 'The price board says 8 not 5' },
-    { id: 'catMoved', x: 505, y: 250, r: 28, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
+    { id: 'catMoved', x: 505, y: 250, altX: 180, altY: 200, r: 28, kind: 'moved', variant: { x: 180, y: 200 }, label: 'The cat moved to the left stall' },
     { id: 'balloonMissing', x: 590, y: 170, r: 24, kind: 'missing', label: 'A purple balloon has drifted away' },
     { id: 'arrowFlipped', x: 300, y: 110, r: 32, kind: 'flipped', label: 'The signpost arrow points left' },
     { id: 'jarMissing', x: 452, y: 155, r: 20, kind: 'missing', label: 'A teal jar is missing from the shelf' },

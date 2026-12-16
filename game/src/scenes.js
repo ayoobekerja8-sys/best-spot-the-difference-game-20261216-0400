@@ -201,16 +201,24 @@ function market(ctx, variants, time = 0) {
     { x: 170, w: 65, h: 200, baseY: 130, windows: [[180, 150], [180, 180], [180, 210], [210, 150], [210, 180], [210, 210]] },
     { x: 260, w: 50, h: 160, baseY: 170, windows: [[270, 190], [270, 220], [270, 250], [295, 190], [295, 220], [295, 250]] },
   ];
-  for (const b of buildingData) {
+  for (let bi = 0; bi < buildingData.length; bi++) {
+    const b = buildingData[bi];
     ctx.fillStyle = '#150d28';
     rr(ctx, b.x, b.baseY, b.w, b.h, 4);
     ctx.fill();
-    // Windows
-    for (const [wx, wy] of b.windows) {
-      const isLit = variants.has('windowLit') ? Math.random() > 0.3 : Math.random() > 0.7;
-      // Make one specific window consistently different
-      const windowKey = `window-${wx}-${wy}`;
-      const lit = variants.has(windowKey) ? true : (variants.has('windowLit') ? false : isLit);
+    // Windows: deterministic lit pattern from building/window indices, so the
+    // original and altered panels agree everywhere except intended variants.
+    // (Math.random() here made the two panels differ at random on every paint.)
+    for (let wi = 0; wi < b.windows.length; wi++) {
+      const [wx, wy] = b.windows[wi];
+      // Small integer hash of the indices/coords — stable across panels and frames.
+      const hash = ((bi * 73856093) ^ (wi * 19349663) ^ (wx * 83492791) ^ (wy * 2971215073)) >>> 0;
+      // The 'windowLit' difference window (180,150) is dark in the base pattern
+      // and lit only on the altered panel, so exactly that one window differs.
+      const isDifferenceWindow = wx === 180 && wy === 150;
+      const lit = isDifferenceWindow
+        ? variants.has('windowLit')
+        : hash % 100 < 30;
       ctx.fillStyle = lit ? '#ffe8a0' : 'rgba(60,40,80,0.6)';
       rr(ctx, wx, wy, 14, 14, 2);
       ctx.fill();
@@ -614,7 +622,11 @@ function market(ctx, variants, time = 0) {
   ctx.fillRect(0, 0, SCENE.width, SCENE.height);
 }
 
-const PAINTERS = { market };
+// All three levels share the one night-market painter; difficulty comes from the
+// difference list and radius per level (see differences.js), not from separate art.
+// Keys must match the level ids in levels.js ('level1' | 'level2' | 'level3') —
+// drawScene() looks the painter up by level id, so a missing key paints nothing.
+const PAINTERS = { level1: market, level2: market, level3: market };
 
 /** Paint one panel of a level: every id in `variants` is drawn the altered way. */
 export function drawScene(ctx, levelId, variants, time = 0) {

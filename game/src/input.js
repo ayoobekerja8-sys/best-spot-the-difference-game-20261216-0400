@@ -24,13 +24,19 @@ function nearest(run, point) {
   let best = null;
   let bestDistance = Infinity;
   for (const difference of run.differences) {
-    const dx = point.x - difference.x;
-    const dy = point.y - difference.y;
-    const distance = Math.hypot(dx, dy);
     const reach = Math.max(24, difference.r) + SLOP;
-    if (distance <= reach && distance < bestDistance) {
-      best = difference;
-      bestDistance = distance;
+    // Primary spot, plus the alternate spot for 'moved' differences (altX/altY,
+    // e.g. catMoved): clicking where the cat is on either panel counts.
+    const spots = [{ x: difference.x, y: difference.y }];
+    if (typeof difference.altX === 'number' && typeof difference.altY === 'number') {
+      spots.push({ x: difference.altX, y: difference.altY });
+    }
+    for (const spot of spots) {
+      const distance = Math.hypot(point.x - spot.x, point.y - spot.y);
+      if (distance <= reach && distance < bestDistance) {
+        best = difference;
+        bestDistance = distance;
+      }
     }
   }
   return best;
